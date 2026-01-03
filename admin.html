@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CityPulse Admin Dashboard</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<style>
+body{
+  font-family: Arial;
+  margin:0;
+  background:#f5f6fa;
+}
+header{
+  background:#11101d;
+  color:white;
+  padding:18px;
+  font-size:22px;
+}
+.container{
+  width:90%;
+  margin:auto;
+  margin-top:15px;
+}
+.card{
+  background:white;
+  padding:15px;
+  border-radius:10px;
+  margin-top:10px;
+  box-shadow:0 3px 8px rgba(0,0,0,.1);
+}
+table{
+  width:100%;
+  border-collapse:collapse;
+}
+th,td{
+  padding:10px;
+  border-bottom:1px solid #ddd;
+  text-align:left;
+}
+.status{
+  padding:5px 8px;
+  border-radius:6px;
+  color:white;
+}
+select{
+  padding:5px;
+}
+.btn-del{
+  background:red;
+  color:white;
+  border:none;
+  padding:6px 10px;
+  border-radius:6px;
+  cursor:pointer;
+}
+.analytics-box{
+  display:flex;
+  gap:20px;
+}
+.box{
+  flex:1;
+  text-align:center;
+  background:#11101d;
+  color:white;
+  padding:20px;
+  border-radius:10px;
+}
+#map{
+  height:380px;
+  border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+CITYPULSE – ADMIN DASHBOARD
+</header>
+
+<div class="container">
+
+<!-- Analytics -->
+<div class="analytics-box">
+  <div class="box">
+     <h2 id="total">0</h2>
+     <p>Total Complaints</p>
+  </div>
+  <div class="box">
+     <h2 id="pending">0</h2>
+     <p>Pending</p>
+  </div>
+  <div class="box">
+     <h2 id="progress">0</h2>
+     <p>In Progress</p>
+  </div>
+  <div class="box">
+     <h2 id="resolved">0</h2>
+     <p>Resolved</p>
+  </div>
+</div>
+
+<!-- Heatmap -->
+<div class="card">
+<h2>🔥 Complaint Heat Map</h2>
+<div id="map"></div>
+</div>
+
+<!-- Complaints Table -->
+<div class="card">
+<h2>📋 All Complaints</h2>
+
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Title</th>
+<th>Category</th>
+<th>Priority</th>
+<th>Status</th>
+<th>Actions</th>
+</tr>
+</thead>
+<tbody id="complaintTable">
+</tbody>
+</table>
+
+</div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+// -------- Dummy Data (Replace with Backend Later) ------
+let complaints = [
+ {id:1,title:"Street light not working",category:"Street Light",priority:"High",status:"Pending",lat:17.3850,lon:78.4867},
+ {id:2,title:"Road Damage",category:"Road",priority:"Medium",status:"In Progress",lat:17.3950,lon:78.4967},
+ {id:3,title:"Water Leakage",category:"Water",priority:"Low",status:"Resolved",lat:17.3750,lon:78.4767},
+ {id:4,title:"Garbage Overflow",category:"Sanitation",priority:"High",status:"Pending",lat:17.3650,lon:78.4667}
+];
+
+// -------- Load Data to Table --------
+function loadComplaints(){
+ let tbody = document.getElementById("complaintTable");
+ tbody.innerHTML="";
+
+ complaints.forEach((c,index)=>{
+   tbody.innerHTML += `
+   <tr>
+     <td>${c.id}</td>
+     <td>${c.title}</td>
+     <td>${c.category}</td>
+
+     <td>
+       <select onchange="updatePriority(${index},this.value)">
+         <option ${c.priority=="Low"?"selected":""}>Low</option>
+         <option ${c.priority=="Medium"?"selected":""}>Medium</option>
+         <option ${c.priority=="High"?"selected":""}>High</option>
+       </select>
+     </td>
+
+     <td>
+       <select onchange="updateStatus(${index},this.value)">
+         <option ${c.status=="Pending"?"selected":""}>Pending</option>
+         <option ${c.status=="In Progress"?"selected":""}>In Progress</option>
+         <option ${c.status=="Resolved"?"selected":""}>Resolved</option>
+       </select>
+     </td>
+
+     <td>
+        <button class="btn-del" onclick="deleteComplaint(${index})">
+        Delete
+        </button>
+     </td>
+   </tr>`;
+ });
+
+ updateAnalytics();
+ updateHeatMap();
+}
+
+// -------- Update Status -------
+function updateStatus(i,value){
+ complaints[i].status=value;
+ loadComplaints();
+}
+
+// -------- Update Priority -------
+function updatePriority(i,value){
+ complaints[i].priority=value;
+}
+
+// -------- Delete ----------
+function deleteComplaint(i){
+ complaints.splice(i,1);
+ loadComplaints();
+}
+
+// -------- Analytics -------
+function updateAnalytics(){
+ document.getElementById("total").innerText = complaints.length;
+ document.getElementById("pending").innerText = complaints.filter(c=>c.status==="Pending").length;
+ document.getElementById("progress").innerText = complaints.filter(c=>c.status==="In Progress").length;
+ document.getElementById("resolved").innerText = complaints.filter(c=>c.status==="Resolved").length;
+}
+
+// -------- MAP + HEAT CIRCLES --------
+var map = L.map('map').setView([17.3850, 78.4867], 12);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {})
+.addTo(map);
+
+function updateHeatMap(){
+ map.eachLayer(layer=>{
+   if(layer instanceof L.Circle) map.removeLayer(layer);
+ });
+
+ complaints.forEach(c=>{
+   let color =
+     c.priority === "High" ? "red" :
+     c.priority === "Medium" ? "orange" : "green";
+
+   L.circle([c.lat,c.lon],{
+     radius:400,
+     color:color,
+     fillColor:color,
+     fillOpacity:0.4
+   }).addTo(map);
+ });
+}
+
+loadComplaints();
+</script>
+
+</body>
+</html>
